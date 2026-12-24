@@ -5,7 +5,4 @@
 </picture>
 </p>
 
-Field Application Engineer, LLM Infrastructure at Taiwan AILabs.<br>
-I work on vLLM and FlashInfer.
-
 [Blog](https://wayne.is-a.dev/) · [PR wall](https://prs.wayne.is-a.dev) · [Play](https://wayne.is-a.dev/waynehacking8/)
