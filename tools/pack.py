@@ -1,12 +1,14 @@
 """Packs cap/ into mist-dark.webp and mist-light.webp. Needs numpy and Pillow."""
 import numpy as np
 from concurrent.futures import ProcessPoolExecutor
-from PIL import Image, _webp
+from PIL import Image, ImageFilter, _webp
 
 FRAMES, PIECE, WIDTH, MS = 336, 84, 1440, 90
-QUALITY = 22, 36, 60, 44  # per piece: fine dust everywhere costs the most and shows the loss the least
+QUALITY = 16, 18, 34, 22  # per piece: fine dust everywhere costs the most and shows the loss the least
+SOFTEN = .65, .65, .4, .45  # half a pixel halves the file
+LIMIT = 4.6e6  # at 9.7 MB the GitHub app on an iPad shows a broken picture
 FIRST = 200  # a settled piece with small frames, so the loop plays while the rest still loads
-THEMES = {"dark": ((13, 17, 23), 1.45), "light": ((255, 255, 255), 1.35)}  # GitHub's ground, contrast
+THEMES = {"dark": ((13, 17, 23), 1.65), "light": ((255, 255, 255), 1.5)}  # GitHub's ground, contrast
 
 
 def frame(theme, j):
@@ -23,12 +25,13 @@ def pack(theme):
     enc = _webp.WebPAnimEncoder(size, 0, 0, 0, 0, 0, 0, 0)
     for n in range(FRAMES):
         j = (FIRST + n) % FRAMES
-        dust = (np.asarray(frame(theme, j).resize(size, Image.LANCZOS), float) - ground).mean(2, keepdims=True)  # one grey: uneven channels turn into tinted blocks
-        i = Image.fromarray((ground + dust * contrast).clip(0, 255).astype("uint8"))
+        dust = (np.asarray(frame(theme, j).resize(size, Image.LANCZOS).filter(ImageFilter.GaussianBlur(SOFTEN[j // PIECE])), float) - ground).mean(2, keepdims=True)  # one grey: uneven channels turn into tinted blocks
+        i = Image.fromarray((ground + dust * contrast).round().clip(0, 255).astype("uint8"))
         i.putalpha(edge)
         enc.add(i.getim(), n * MS, False, QUALITY[j // PIECE], 40, 4)
     enc.add(None, FRAMES * MS, False, 0, 0, 0)
     data = enc.assemble("", "", "")
+    assert len(data) < LIMIT, f"{theme}: {len(data)} bytes"
     with open(f"mist-{theme}.webp", "wb") as out:
         out.write(data)
     return theme, round(len(data) / 1e6, 2), "MB"
