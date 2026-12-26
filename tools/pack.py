@@ -1,13 +1,13 @@
-"""Packs cap/ into mist-dark.webp and mist-light.webp. Needs numpy and Pillow."""
+"""Packs cap/ into mist-dark.webp and mist-light.webp. uv run --with numpy,pillow tools/pack.py"""
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 from PIL import Image, ImageFilter, _webp
 
 PIECE, WIDTH, MS = 136, 1440, 55
-FRAMES = 4 * PIECE
-QUALITY = 14, 14, 36, 26  # per piece: fine dust everywhere costs the most and shows the loss the least
-SOFTEN = .45, .45, 0, .3  # pixels
+QUALITY = 14, 14, 26  # per piece: fine dust everywhere costs the most and shows the loss the least
+SOFTEN = .45, .45, .3  # pixels
+FRAMES = len(QUALITY) * PIECE
 LIMIT = 4.6e6  # at 9.7 MB the GitHub app on an iPad shows a broken picture
 FIRST = 2 * PIECE + 40  # a settled piece with small frames, so the loop plays while the rest still loads
 THEMES = {"dark": ((14, 17, 22), 400), "light": ((255, 255, 255), -396)}  # GitHub's ground, what full dust adds to it. Dark is one level off (13, 17, 23), which halves the green specks WebP leaves in grey dust
