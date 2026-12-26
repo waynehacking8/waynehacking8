@@ -1,39 +1,43 @@
 """Packs cap/ into mist-dark.webp and mist-light.webp. Needs numpy and Pillow."""
-import numpy as np
 from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
 from PIL import Image, ImageFilter, _webp
 
-FRAMES, PIECE, WIDTH, MS = 336, 84, 1440, 90
-QUALITY = 16, 18, 34, 22  # per piece: fine dust everywhere costs the most and shows the loss the least
-SOFTEN = .65, .65, .4, .45  # half a pixel halves the file
+PIECE, WIDTH, MS = 136, 1440, 55
+FRAMES = 4 * PIECE
+QUALITY = 14, 14, 36, 26  # per piece: fine dust everywhere costs the most and shows the loss the least
+SOFTEN = .45, .45, 0, .3  # pixels
 LIMIT = 4.6e6  # at 9.7 MB the GitHub app on an iPad shows a broken picture
-FIRST = 200  # a settled piece with small frames, so the loop plays while the rest still loads
-THEMES = {"dark": ((13, 17, 23), 1.65), "light": ((255, 255, 255), 1.5)}  # GitHub's ground, contrast
+FIRST = 2 * PIECE + 40  # a settled piece with small frames, so the loop plays while the rest still loads
+THEMES = {"dark": ((14, 17, 22), 400), "light": ((255, 255, 255), -396)}  # GitHub's ground, what full dust adds to it. Dark is one level off (13, 17, 23), which halves the green specks WebP leaves in grey dust
 
 
-def frame(theme, j):
-    return Image.open(f"cap/{theme}{j:03d}.png").convert("RGB")
+def fade(size, part_x, part_y):
+    W, H = size
+    y, x = np.mgrid[0:H, 0:W]
+    f = np.clip(np.minimum(np.minimum(x, W - 1 - x) / (W * part_x), np.minimum(y, H - 1 - y) / (H * part_y)), 0, 1)
+    return f * f * (3 - 2 * f)
 
 
 def pack(theme):
-    ground, contrast = THEMES[theme]
-    w, h = frame(theme, 0).size
-    size = W, H = WIDTH, round(h * WIDTH / w)
-    y, x = np.mgrid[0:H, 0:W]
-    f = np.clip(np.minimum(x, W - 1 - x) / (W * .15), 0, 1) * np.clip(np.minimum(y, H - 1 - y) / (H * .2), 0, 1)
-    edge = Image.fromarray((np.sqrt(f * f * (3 - 2 * f)) * 255).astype("uint8"))
-    enc = _webp.WebPAnimEncoder(size, 0, 0, 0, 0, 0, 0, 0)
+    ground, reach = THEMES[theme]
+    w, h = Image.open("cap/000.png").size
+    size = WIDTH, round(h * WIDTH / w)
+    edge = Image.fromarray(((fade(size, .1, .16) * 31).round() * 255 / 31).astype("uint8"))  # few levels and straight lines: it is stored in every frame
+    enc = _webp.WebPAnimEncoder(size, 0, 0, 0, 0, 1, 0, 0)  # every frame whole: a frame that holds only the box that changed shows the box
     for n in range(FRAMES):
         j = (FIRST + n) % FRAMES
-        dust = (np.asarray(frame(theme, j).resize(size, Image.LANCZOS).filter(ImageFilter.GaussianBlur(SOFTEN[j // PIECE])), float) - ground).mean(2, keepdims=True)  # one grey: uneven channels turn into tinted blocks
-        i = Image.fromarray((ground + dust * contrast).round().clip(0, 255).astype("uint8"))
+        dust = Image.open(f"cap/{j:03d}.png").convert("L").resize(size, Image.LANCZOS).filter(ImageFilter.GaussianBlur(SOFTEN[j // PIECE]))
+        light = np.array(ground) + np.asarray(dust, float)[..., None] / 255 * reach  # the same for the three channels: a tint that changes turns into coloured blocks
+        i = Image.fromarray(light.round().clip(0 if reach > 0 else 22, 255).astype("uint8"))
         i.putalpha(edge)
-        enc.add(i.getim(), n * MS, False, QUALITY[j // PIECE], 40, 4)
+        enc.add(i.getim(), n * MS, False, QUALITY[j // PIECE], 40, 6)
     enc.add(None, FRAMES * MS, False, 0, 0, 0)
     data = enc.assemble("", "", "")
-    assert len(data) < LIMIT, f"{theme}: {len(data)} bytes"
     with open(f"mist-{theme}.webp", "wb") as out:
         out.write(data)
+    assert len(data) < LIMIT, f"{theme}: {len(data)} bytes"
     return theme, round(len(data) / 1e6, 2), "MB"
 
 

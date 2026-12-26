@@ -91,10 +91,13 @@ function frame(now) {
   hold += ((held ? 1 : 0) - hold) * (1 - Math.exp(-dt * (held ? 1.6 : 1.1))); form = Math.min(1, form + dt / 4.5); hand.x += (hand.tx - hand.x) * (1 - Math.exp(-dt * 7)); hand.y += (hand.ty - hand.y) * (1 - Math.exp(-dt * 7)); hand.s += ((hand.on || 0) - hand.s) * (1 - Math.exp(-dt * 3));
   if (form >= 1 && !held && !calm.matches && clock - born[1] > LOOP) next(); draw(); requestAnimationFrame(frame);
 }
-function draw() {
+// shots: moments drawn into one picture, as a shutter that stays open does; moment(k) sets the clock for each. For tools/record.js.
+function draw(shots = 1, moment) {
   const time = b => ((clock - b) / LOOP) % 1; gl.useProgram(dust.p); gl.bindFramebuffer(gl.FRAMEBUFFER, T[0].f); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-  const dot = unit > 1500 ? 2 : 1; gl.uniform1f(dust.clock, clock); gl.uniform1f(dust.form, form); gl.uniform1f(dust.hold, hold); gl.uniform1f(dust.dot_, dot); gl.uniform1f(dust.gain, .2 * 882000 / count * (unit / 1000) ** 2 / dot ** 2); gl.uniform2f(dust.scale, 2 * unit / W, 2 * unit / H); gl.uniform2i(dust.kind, from, to); gl.uniform2f(dust.times, time(born[0]), time(born[1])); gl.uniform4f(dust.hand, hand.x, hand.y, hand.s, 0);
-  gl.uniform4fv(dust["drops"], Array.from({ length: DROPS }, (_, i) => drops[i] ? [drops[i][0], drops[i][1], clock - drops[i][2], 0] : [0, 0, 9, 0]).flat()); gl.drawArrays(gl.POINTS, 0, count); gl.disable(gl.BLEND);
+  const dot = unit > 1500 ? 2 : 1; gl.uniform1f(dust.hold, hold); gl.uniform1f(dust.dot_, dot); gl.uniform1f(dust.gain, .2 * 882000 / count * (unit / 1000) ** 2 / dot ** 2 / shots); gl.uniform2f(dust.scale, 2 * unit / W, 2 * unit / H); gl.uniform4f(dust.hand, hand.x, hand.y, hand.s, 0);
+  gl.uniform4fv(dust["drops"], Array.from({ length: DROPS }, (_, i) => drops[i] ? [drops[i][0], drops[i][1], clock - drops[i][2], 0] : [0, 0, 9, 0]).flat());
+  for (let k = 0; k < shots; k++) { moment?.(k); gl.uniform1f(dust.clock, clock); gl.uniform1f(dust.form, form); gl.uniform2i(dust.kind, from, to); gl.uniform2f(dust.times, time(born[0]), time(born[1])); gl.drawArrays(gl.POINTS, 0, count); }
+  gl.disable(gl.BLEND);
   for (const [s, a, b] of [[0, 1, 2], [1, 3, 4]]) { pass(shrink, T[a], [T[s]], p => gl.uniform2f(p.size, T[a].w, T[a].h)); const k = s ? .5 : .35 * unit / 1800; pass(blur, T[b], [T[a]], p => gl.uniform2f(p.dir, k / T[a].w * 2, 0)); pass(blur, T[a], [T[b]], p => gl.uniform2f(p.dir, 0, k / T[a].h * 2)); }
   pass(show, null, [T[0], T[1], T[3]], p => { gl.uniform1i(p.a, 0); gl.uniform1i(p.b, 1); gl.uniform1i(p.c, 2); gl.uniform2f(p.size, W, H); gl.uniform3fv(p.ground, light.matches ? [1, 1, 1] : [.051, .067, .09]); gl.uniform3fv(p.ink, light.matches ? [.086, .086, .086] : [1, 1, 1]); });
 }

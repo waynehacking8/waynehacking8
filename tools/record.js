@@ -1,7 +1,22 @@
-// Records docs/ as the frames of the loop: mkdir cap; sed "s|ROOT|$PWD|;s|THEME|dark|" tools/record.js | ego-browser nodejs; again with light; then python tools/pack.py
-const fs=await import("node:fs"), S="ROOT/", task = await createTaskSpace("mist film"), page = task.page("p1");
-const [A,B,TH]=[0,336,"THEME"]; await page.cdp("Emulation.setDeviceMetricsOverride",{width:1200,height:436,deviceScaleFactor:1.5,mobile:false}); await page.cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:TH}]});
-await page.goto("file://"+S+"docs/index.html?t=0");
-await page.evaluate(()=>{unit=1695; window.at_=(j)=>{const n=84,dt=22/84,k=Math.floor(j/n),i=j%n; const seg=22; clock=1000+j*dt; from=(k+3)%4; to=k%4; born=[1000+(k-1)*seg,1000+k*seg]; form=Math.min(1,i*dt/4.5); draw(); return canvas.toDataURL("image/png").slice(22);};});
-for(let j=A;j<B;j+=3){ const r=await page.evaluate(async([j,B])=>{const o=[];for(let q=j;q<Math.min(B,j+3);q++)o.push(at_(q));return o},[j,B]); r.forEach((d,q)=>fs.writeFileSync(S+"cap/"+TH+String(j+q).padStart(3,"0")+".png",Buffer.from(d,"base64"))); }
-await task.finish({keep:[]});
+// Records docs/ as the frames of the loop, white dust on black: mkdir cap; sed "s|ROOT|$PWD|" tools/record.js | ego-browser nodejs; then python tools/pack.py
+const fs = await import("node:fs"), ROOT = "ROOT/", PIECE = 136, SHOTS = 12;  // frames per piece, moments blurred into one frame
+const task = await createTaskSpace("mist film"), page = task.page("p1");
+try {
+  await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1200, height: 436, deviceScaleFactor: 1.5, mobile: false });
+  await page.goto(`file://${ROOT}docs/index.html?t=0`);
+  await page.evaluate(({ PIECE, SHOTS }) => {
+    unit = 1695;
+    const uniform = gl.uniform3fv.bind(gl);
+    gl.uniform3fv = (at) => uniform(at, at === show.ink ? [1, 1, 1] : [0, 0, 0]);
+    window.shot = (j) => {
+      const k = Math.floor(j / PIECE), step = LOOP / PIECE;
+      from = (k + 3) % 4; to = k; born = [1000 + (k - 1) * LOOP, 1000 + k * LOOP];
+      draw(SHOTS, (s) => { const i = j % PIECE + s / SHOTS; clock = 1000 + k * LOOP + i * step; form = Math.min(1, i * step / 4.5); });
+      return canvas.toDataURL("image/png").slice(22);
+    };
+  }, { PIECE, SHOTS });
+  for (let j = 0; j < 4 * PIECE; j += 4) {
+    const frames = await page.evaluate((j) => [0, 1, 2, 3].map((q) => shot(j + q)), j);
+    frames.forEach((data, q) => fs.writeFileSync(`${ROOT}cap/${String(j + q).padStart(3, "0")}.png`, Buffer.from(data, "base64")));
+  }
+} finally { await task.finish({ keep: [] }); }
